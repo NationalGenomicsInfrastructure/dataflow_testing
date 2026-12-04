@@ -39,6 +39,24 @@ RUN pip install -e /app
 COPY demux_realm/ /app/demux_realm/
 RUN pip install --no-deps -e /app/demux_realm
 
+# 2c) BioMate, for the `biomate waif` CLI that aggregate_undetermined_stats
+#     runs on lanes demultiplexed with several settings. It gets its own
+#     uv-managed venv, so its dependencies stay apart from Yggdrasil's in
+#     /opt/venv (only the CLI is used, as a subprocess). dnaio has no
+#     wheel for linux/arm64, so a C compiler is installed for the build
+#     and removed after it. Yggdrasil's SETUPTOOLS_SCM_PRETEND_VERSION is
+#     unset, or dnaio's build from source would take that version.
+COPY BioMate/ /app/BioMate/
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends gcc libc6-dev \
+    && pip install uv \
+    && env -u SETUPTOOLS_SCM_PRETEND_VERSION \
+       UV_TOOL_DIR=/opt/uv-tools UV_PYTHON_INSTALL_DIR=/opt/uv-python \
+       UV_TOOL_BIN_DIR=/usr/local/bin \
+       uv tool install --python 3.12 /app/BioMate \
+    && apt-get purge -y --auto-remove gcc libc6-dev \
+    && rm -rf /var/lib/apt/lists/* /root/.cache/uv
+
 # 3) Config, scenario seed and entrypoint. All files ConfigLoader resolves
 #    must live under yggdrasil_workspace/common/configurations/ (CONFIG_DIR).
 COPY deploy/yggdrasil-config/main.json /app/yggdrasil_workspace/common/configurations/main.json
