@@ -6,7 +6,7 @@
         "common_config": "/work/demultiplex_local.config",
         "work_base": "/work/nf-realm-work",
         "outdir_base": "/work/nf-realm-results",
-        "extra_args": ["--remove_adapter", "false", "-r", "1.7.1"],
+        "extra_args": ["--remove_adapter", "false", "-r", "1.7.1", "--optional_outputs", "true"],
         "sbatch_partition": "local",
         "skip_tools": ["fastp","fastqc","kraken","checkqc","falco","md5sum","samshee"]
     }
