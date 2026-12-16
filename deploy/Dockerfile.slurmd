@@ -11,14 +11,14 @@
 # Nextflow launcher, and a static Docker CLI that talks to the compose
 # "dind" sidecar daemon (reachable from every container on the stack's
 # network) - container execution for -profile docker still happens there,
-# and NXF_HOME lives on the shared /work volume so the pipeline checkout
+# and NXF_HOME lives on the shared /workflows volume so the pipeline checkout
 # is shared with the yggdrasil container.
 #
 # The realm's batch script sets up no environment itself: NXF_HOME,
 # DOCKER_HOST and Nextflow on PATH (the ENV below) are this image's job.
 #
 # Built by docker compose (service "slurmd"). The ygg-work volume is
-# mounted at /work (see docker-compose.yml) so batch scripts and their
+# mounted at /workflows (see docker-compose.yml) so batch scripts and their
 # output are visible to both the yggdrasil container and the node.
 
 FROM debian:trixie-slim
@@ -42,11 +42,11 @@ RUN apt-get update \
 # need it (trixie-slim ships dash only).
 # Trixie base image: openjdk-17 is gone, use 21.
 # 25.10.x: nf-core/demultiplex 1.7.1 fails to publish outputs on 26.10 (nested `>>`).
-ARG NEXTFLOW_VERSION=25.10.9
+ARG NEXTFLOW_VERSION=25.10.4
 ARG DOCKER_CLI_VERSION=27.5.1
 ARG TARGETARCH
 ENV NEXTFLOW_HOME=/opt/nf_home \
-    NXF_HOME=/work/nf-nxf \
+    NXF_HOME=/workflows/nf-nxf \
     DOCKER_HOST=tcp://dind:2375 \
     # Same value as the yggdrasil service's NXF_OPTS in docker-compose.yml.
     # No spaces: launchers word-split the value differently (25.10 keeps
@@ -70,7 +70,7 @@ RUN apt-get update \
     && chmod +x /opt/nextflow/nextflow \
     # First run downloads the platform jar into the (pre-created) home;
     # keep the build check away from the runtime NXF_HOME (the shared
-    # /work volume is not present at build time).
+    # /workflows volume is not present at build time).
     && NEXTFLOW_HOME=/opt/nf_home NXF_HOME=/opt/nf_home nextflow -version
 
 # NXF_HOME on the shared work volume (set above): the pipeline checkout

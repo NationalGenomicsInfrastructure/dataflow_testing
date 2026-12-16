@@ -12,7 +12,7 @@
 FROM dataflow-yggdrasil:latest
 
 # 25.10.x: nf-core/demultiplex 1.7.1 fails to publish outputs on 26.10 (nested `>>`).
-ARG NEXTFLOW_VERSION=25.10.9
+ARG NEXTFLOW_VERSION=25.10.4
 ARG DOCKER_CLI_VERSION=27.5.1
 
 ENV NEXTFLOW_HOME=/opt/nf_home \
@@ -56,7 +56,7 @@ RUN apt-get update \
 COPY deploy/slurm/slurm.conf /etc/slurm/slurm.conf
 
 # Laptop-sized resource overrides for the realm's pipeline runs. The
-# entrypoint copies it to /work/demultiplex_local.config on the shared
+# entrypoint copies it to /workflows/demultiplex_local.config on the shared
 # volume; the realm config (deploy/yggdrasil-config/dmx_realm.json,
 # nextflow.common_config) points at that path.
 RUN mkdir -p /etc/demux

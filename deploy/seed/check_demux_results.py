@@ -105,7 +105,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("flowcells", nargs="*", help="flowcell ids (default: all)")
     ap.add_argument("--expected-root", type=Path, default=Path("/Illumina/NextSeq"))
-    ap.add_argument("--runfolder-root", type=Path, default=Path("/work/Illumina/NextSeq"))
+    ap.add_argument("--runfolder-root", type=Path, default=Path("/incoming/Illumina/NextSeq"))
     ap.add_argument("--self-test", action="store_true")
     args = ap.parse_args()
     if args.self_test:

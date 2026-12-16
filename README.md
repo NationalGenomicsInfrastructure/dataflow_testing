@@ -137,7 +137,7 @@ curl -s -u "${STACK_COUCH_USER:-admin}:${STACK_COUCH_PASSWORD:-secret}" \
   "http://localhost:5984/yggdrasil_plans/_all_docs?include_docs=true"
 
 # step artifacts and the event spool
-docker compose exec yggdrasil find /work /events -type f
+docker compose exec yggdrasil find /workflows /ygg_events -type f
 ```
 
 UIs on the host:
@@ -206,7 +206,7 @@ with the tail of the run log (on the shared volume). The node runs the
 **real pipeline**: `deploy/Dockerfile.slurmd` provides the JRE, a pinned
 Nextflow launcher and a static docker CLI pointing at the dind sidecar
 (container execution for `-profile docker` still happens there), and
-`NXF_HOME` lives on the shared `/work` volume, so the pipeline checkout
+`NXF_HOME` lives on the shared `/workflows` volume, so the pipeline checkout
 and the tool images are shared with the yggdrasil container. sbatch
 resource defaults are configurable in the `nextflow` object of
 `deploy/yggdrasil-config/dmx_realm.json` (`sbatch_cpus`, `sbatch_time`,
@@ -219,7 +219,7 @@ script and log live on the shared volume under the plan directory:
 ```bash
 docker compose exec slurmctld squeue                        # dmx-<fcid>-lane_N_settings_I
 docker compose exec yggdrasil sacct -n -X -o JobID,JobName,State
-ls /work/dmx_realm:<FCID>:demux/lane_*__execute_demux/      # nextflow_slurm.sh + nextflow_run.log
+ls /workflows/dmx_realm:<FCID>:demux/lane_*__execute_demux/      # nextflow_slurm.sh + nextflow_run.log
 ```
 
 On a fresh stack the first run also git-fetches the pipeline and pulls
@@ -290,14 +290,14 @@ make compose-check-demux FLOWCELL_ID=            # all four
 
 `deploy/seed/check_demux_results.py` runs inside the yggdrasil container. It
 reads `original_FASTQs/` from the image copy (`/Illumina/NextSeq`) and
-`Demultiplexing/` from the staged runfolder (`/work/Illumina/NextSeq`), and
+`Demultiplexing/` from the staged runfolder (`/incoming/Illumina/NextSeq`), and
 matches files on sample name, lane and read (directory layout and `_S<n>`
 are ignored). Per file it compares the read count and the sorted sequences;
 headers and qualities are not compared. Index-read FASTQs (`I1`/`I2`) are
 skipped. Run one flowcell at a time: two concurrent demux plans fail on a
 shared Nextflow session lock.
 
-A `/work` volume staged by an image older than this layout still holds the
+A `/workflows` volume staged by an image older than this layout still holds the
 expected FASTQs in `Demultiplexing/`; the check then reports duplicates.
 Restage it once with `make compose-reset-work CONFIRM=1`.
 
@@ -386,8 +386,8 @@ scenario doc (type=ygg_test_scenario) in the `yggdrasil_testdocs` DB
   → test_realm handler generates a plan from the recipe
   → plan persisted to `yggdrasil_plans` (auto_run ⇒ approved)
   → PlanWatcher emits PLAN_EXECUTION
-  → Engine executes the steps (work under YGG_WORK_ROOT=/work)
-  → step events spooled to YGG_EVENT_SPOOL=/events
+  → Engine executes the steps (work under YGG_WORK_ROOT=/workflows)
+  → step events spooled to YGG_EVENT_SPOOL=/ygg_events
   → OpsConsumerService writes plan_status to `yggdrasil_ops`
 ```
 
@@ -449,7 +449,7 @@ code, including the genomics-status base (conda env) image.
 | `make compose-check-demux` | Compare the FASTQs in `Demultiplexing/` with the expected ones in `original_FASTQs/`; `FLOWCELL_ID=<id>`, empty = all |
 | `make compose-down` | Stop the stack (volumes kept) |
 | `make compose-reset` | Stop the stack and remove all volumes (fresh CouchDB/plan state) |
-| `make compose-reset-work CONFIRM=1` | Clear the `/work` volume, then restart yggdrasil so its entrypoint restages the test data |
+| `make compose-reset-work CONFIRM=1` | Clear the `/workflows` volume, then restart yggdrasil so its entrypoint restages the test data |
 
 ## Troubleshooting
 

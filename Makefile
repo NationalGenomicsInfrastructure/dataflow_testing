@@ -51,7 +51,7 @@ help: ## Show this help
 	@echo "  compose-ps                Show stack status"
 	@echo "  compose-reset             Stop the stack and remove all volumes"
 	@echo "  compose-reset-statusdb    Reset CouchDB while Yggdrasil is paused; preserve files (CONFIRM=1)"
-	@echo "  compose-reset-work        Pause Yggdrasil, clear /work, and restart it (CONFIRM=1)"
+	@echo "  compose-reset-work        Pause Yggdrasil, clear /workflows and /incoming, and restart it (CONFIRM=1)"
 	@echo "  compose-scenario          Inject a fresh test scenario into a running stack"
 	@echo "  compose-scenario-slurm    Inject the SLURM submission scenario into a running stack"
 	@echo "  compose-demux-slurm     Run dmx_realm's Nextflow runs on the SLURM node (opt-in)"
@@ -432,18 +432,21 @@ compose-reset-statusdb: ## Reset databases through the running CouchDB API while
 	fi; \
 	echo "StatusDB reset and seeded. Yggdrasil restored to its previous state; files and other services were left untouched."
 
-# The wipe also removes what the entrypoint stages at container start
-# (test runfolders, Nextflow config), so yggdrasil is restarted afterwards.
-compose-reset-work: ## Clear Yggdrasil's /work volume while it is paused, then restart it (CONFIRM=1)
+# The wipe also clears /incoming (the staged test runfolders, which the realm
+# links results into) and removes what the entrypoint stages at container
+# start, so yggdrasil is restarted afterwards and restages both.
+compose-reset-work: ## Clear Yggdrasil's /workflows and /incoming volumes while it is paused, then restart it (CONFIRM=1)
 	@if [ "$(CONFIRM)" != "1" ]; then \
-		echo "ERROR: This deletes all Yggdrasil /work contents, including cached results; rerun with CONFIRM=1"; \
+		echo "ERROR: This deletes all Yggdrasil /workflows contents, including cached results and staged runfolders; rerun with CONFIRM=1"; \
 		exit 1; \
 	fi
 	@set -eu; \
 	ygg_container=$$($(COMPOSE) ps -q yggdrasil); \
 	if [ -z "$$ygg_container" ]; then echo "ERROR: Yggdrasil must be running"; exit 1; fi; \
-	work_volume=$$(docker inspect --format '{{range .Mounts}}{{if and (eq .Destination "/work") (eq .Type "volume")}}{{.Name}}{{end}}{{end}}' "$$ygg_container"); \
-	if [ -z "$$work_volume" ]; then echo "ERROR: No named volume mounted at /work; refusing to delete files"; exit 1; fi; \
+	work_volume=$$(docker inspect --format '{{range .Mounts}}{{if and (eq .Destination "/workflows") (eq .Type "volume")}}{{.Name}}{{end}}{{end}}' "$$ygg_container"); \
+	if [ -z "$$work_volume" ]; then echo "ERROR: No named volume mounted at /workflows; refusing to delete files"; exit 1; fi; \
+	incoming_volume=$$(docker inspect --format '{{range .Mounts}}{{if and (eq .Destination "/incoming") (eq .Type "volume")}}{{.Name}}{{end}}{{end}}' "$$ygg_container"); \
+	if [ -z "$$incoming_volume" ]; then echo "ERROR: No named volume mounted at /incoming; refusing to delete files"; exit 1; fi; \
 	image=$$(docker inspect --format '{{.Image}}' "$$ygg_container"); \
 	ygg_state=$$(docker inspect --format '{{.State.Running}} {{.State.Paused}}' "$$ygg_container"); \
 	paused=0; \
@@ -458,16 +461,17 @@ compose-reset-work: ## Clear Yggdrasil's /work volume while it is paused, then r
 		*) echo "ERROR: Yggdrasil must be running"; exit 1 ;; \
 	esac; \
 	docker run --rm --network none --user 0 \
-		--mount "type=volume,source=$$work_volume,target=/work" \
-		--entrypoint /bin/sh "$$image" -ec 'find /work -xdev -mindepth 1 -delete'; \
+		--mount "type=volume,source=$$work_volume,target=/workflows" \
+		--mount "type=volume,source=$$incoming_volume,target=/incoming" \
+		--entrypoint /bin/sh "$$image" -ec 'find /workflows /incoming -xdev -mindepth 1 -delete'; \
 	if [ "$$paused" = "1" ]; then \
 		$(COMPOSE) unpause yggdrasil; \
 		trap - 0 INT TERM; \
 		$(COMPOSE) restart yggdrasil; \
 	else \
-		echo "NOTE: Yggdrasil was already paused; run 'docker compose restart yggdrasil' to restage /work before the next plan."; \
+		echo "NOTE: Yggdrasil was already paused; run 'docker compose restart yggdrasil' to restage /workflows and /incoming before the next plan."; \
 	fi; \
-	echo "Yggdrasil /work cleared and restaged by the entrypoint. Databases, events, and logs were left untouched."
+	echo "Yggdrasil /workflows and /incoming cleared and restaged by the entrypoint. Databases, events, and logs were left untouched."
 
 compose-trigger-rerun: ## Increment run_token on all non-system documents in yggdrasil_plans
 	@set -eu; \

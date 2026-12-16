@@ -150,8 +150,8 @@ services:
       YGG_COUCH_USER: ${STACK_COUCH_USER:-admin}
       YGG_COUCH_PASS: ${STACK_COUCH_PASSWORD:-secret}
       YGG_COUCH_URL: http://statusdb:5984
-      YGG_WORK_ROOT: /work
-      YGG_EVENT_SPOOL: /events
+      YGG_WORK_ROOT: /workflows
+      YGG_EVENT_SPOOL: /ygg_events
       OPS_DB: yggdrasil_ops
       YGG_INJECT_TEST_SCENARIO: ${YGG_INJECT_TEST_SCENARIO:-true}
       YGG_SCENARIO_ID: ${YGG_SCENARIO_ID:-test_scenario:compose-demo}
@@ -161,11 +161,11 @@ services:
       # choice as dev_dmx_realm.json (see deploy/yggdrasil-entrypoint.sh).
       DMX_EXECUTOR: ${DMX_EXECUTOR:-local}
       # Put Nextflow's home (pipeline asset clones + caches) on the shared
-      # ygg-work volume: the dind sidecar mounts the same volume at /work,
+      # ygg-work volume: the dind sidecar mounts the same volume at /workflows,
       # and nested pipeline containers bind-mount repo-internal files
       # (e.g. MULTIQC's assets/multiqc_config.yml) through the dind daemon.
       # Invisible paths make Nextflow stage dangling symlinks there.
-      NXF_HOME: /work/nf-nxf
+      NXF_HOME: /workflows/nf-nxf
       PYTHONUNBUFFERED: "1"
       # Rich's console log handler sizes its line wrapping to the console
       # width; with stdout as a pipe (detached container) it reads the
@@ -175,7 +175,7 @@ services:
       # Ensure Nextflow is in PATH (it should be set by the image, but
       # explicitly add it here to be safe)
       PATH: /opt/nextflow:/opt/venv/bin:/usr/local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-      NXF_VER: 25.10.9
+      NXF_VER: 25.10.4
       NXF_OPTS: -Ddocker.run.args=--platform=linux/amd64
     volumes:
       # Bind-mount the demux_realm submodule over the copy baked into the
@@ -190,8 +190,12 @@ services:
       # for image-only deployments. (The daemon caches configs per
       # process, so a container restart is still required to see edits.)
       - ./deploy/yggdrasil-config:/app/yggdrasil_workspace/common/configurations
-      - ygg-work:/work
-      - ygg-events:/events
+      - ygg-work:/workflows
+      # Sequencer runfolders, staged by the entrypoint at
+      # /incoming/Illumina/NextSeq (dmx_realm.json hpc_base_path). Shared
+      # with dind and slurmd at the same path, like an HPC incoming area.
+      - ygg-incoming:/incoming
+      - ygg-events:/ygg_events
       - ygg-logs:/logs/yggdrasil
       # The SLURM cluster's munge key (the slurm-munge volume, mounted at
       # /etc/munge and shared with the slurmctld/slurmd services): the
@@ -250,8 +254,10 @@ services:
       # Share the ygg-work volume: Nextflow work dirs must be visible
       # from BOTH containers so the nested daemon can bind-mount them
       # into pipeline containers (run nextflow with
-      # --work-dir /work/...).
-      - ygg-work:/work
+      # --work-dir /workflows/...).
+      - ygg-work:/workflows
+      # Runfolders: pipeline containers read the input BCLs from here.
+      - ygg-incoming:/incoming
     healthcheck:
       test: ["CMD-SHELL", "docker info >/dev/null 2>&1"]
       interval: 5s
@@ -376,7 +382,9 @@ services:
       - slurm-munge:/etc/munge
       # Shared job workspace: the yggdrasil container writes the batch
       # scripts there and the node executes them there.
-      - ygg-work:/work
+      - ygg-work:/workflows
+      # Runfolders the batch jobs read (and link results into).
+      - ygg-incoming:/incoming
     healthcheck:
       # Ready once the node has registered with the controller. A node
       # running a job (mix/alloc) is healthy too; drained/down is not.
@@ -394,6 +402,7 @@ networks:
 volumes:
   couchdb-data:
   ygg-work:
+  ygg-incoming:
   ygg-events:
   ygg-logs:
   dind-data:

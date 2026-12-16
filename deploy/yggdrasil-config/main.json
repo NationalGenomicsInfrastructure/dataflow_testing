@@ -1,11 +1,31 @@
 {
+    "watchers": {
+        "max_observation_retries": 3,
+        "observation_retry_delay_s": 1.0
+    },
     "yggdrasil": {
         "log_dir": "/logs/yggdrasil",
         "job_monitor_poll_interval": 60,
         "plan_watcher_poll_interval": 5,
         "plan_watcher_longpoll_timeout_ms": 5000,
+        "activate_ngi_cmd": "None",
         "slurm": {
             "backend": "slurm"
+        }
+    },
+    "report_transfer": {
+        "server": "ngi-internal.scilifelab.se",
+        "user": "ngi.web",
+        "destination": "/var/local/yggdrasil"
+    },
+    "internal_storage": {
+        "backend": "couchdb",
+        "couchdb": {
+            "connections": {
+                "coordination": "yggdrasil_db",
+                "plans": "yggdrasil_plans_db",
+                "operations": "yggdrasil_ops_db"
+            }
         }
     },
     "external_systems": {
@@ -39,6 +59,18 @@
                         }
                     },
                     "options": { "max_limit": 50 }
+                }
+            },
+            "yggdrasil_plans_db": {
+                "endpoint": "couchdb",
+                "resource": {
+                    "db": "yggdrasil_plans"
+                }
+            },
+            "yggdrasil_ops_db": {
+                "endpoint": "couchdb",
+                "resource": {
+                    "db": "yggdrasil_ops"
                 }
             },
             "yggdrasil_testdocs": {
@@ -109,6 +141,7 @@
             }
         },
         "defaults": {
+            "start_seq": "now",
             "couchdb": {
                 "longpoll_timeout_ms": 5000
             }
