@@ -1,0 +1,468 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>dataflow_testing</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --border: #dde1e6; --text: #1c2127; --muted: #5f6b7a;
+    --accent: #2d6cdf; --accent-text: #ffffff; --danger: #c23030; --ok: #1e8a4c; --warn: #b86e00;
+    --console-bg: #12161c; --console-text: #d8dee6; --hover: #eef1f5; --selected: #e3ecfb;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #111418; --panel: #1a1e24; --border: #2c323a; --text: #e2e6eb; --muted: #95a0ad;
+      --accent: #5b8def; --accent-text: #0b0e12; --danger: #f06060; --ok: #4cc27f; --warn: #e0a040;
+      --console-bg: #0b0e12; --console-text: #d8dee6; --hover: #222830; --selected: #1f2d45;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, sans-serif; }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding: 12px 20px;
+           background: var(--panel); border-bottom: 1px solid var(--border); }
+  header h1 { font-size: 16px; margin: 0; font-weight: 600; }
+  #status { display: flex; flex-wrap: wrap; gap: 6px; flex: 1; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border: 1px solid var(--border);
+          border-radius: 999px; font-size: 12px; white-space: nowrap; }
+  .chip a { color: var(--accent); text-decoration: none; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
+  .dot.ok { background: var(--ok); } .dot.warn { background: var(--warn); } .dot.bad { background: var(--danger); }
+  #links { display: flex; gap: 12px; font-size: 13px; }
+  #links a { color: var(--accent); text-decoration: none; }
+  main { display: grid; grid-template-columns: 300px 1fr; height: calc(100vh - 57px); }
+  nav { border-right: 1px solid var(--border); overflow-y: auto; padding: 12px; background: var(--panel); }
+  nav input { width: 100%; padding: 7px 10px; border: 1px solid var(--border); border-radius: 6px;
+              background: var(--bg); color: var(--text); font: inherit; margin-bottom: 8px; }
+  nav h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 14px 4px 4px; }
+  .target { display: block; width: 100%; text-align: left; border: 0; background: none; color: inherit; font: inherit;
+            padding: 6px 8px; border-radius: 6px; cursor: pointer; }
+  .target:hover { background: var(--hover); }
+  .target.selected { background: var(--selected); }
+  .target .name { font-family: var(--mono); font-size: 12.5px; display: flex; align-items: center; gap: 6px; }
+  .target .desc { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .danger-mark { color: var(--danger); font-size: 11px; }
+  section#work { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; padding: 20px; gap: 16px; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 16px; }
+  #target-name { font-family: var(--mono); font-size: 16px; margin: 0 0 4px; }
+  #target-name.plain { font-family: inherit; }
+  #target-desc { color: var(--muted); margin: 0 0 12px; }
+  .params { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin-bottom: 12px; }
+  .params label { display: flex; flex-direction: column; gap: 4px; font-family: var(--mono); font-size: 12px; color: var(--muted); }
+  .params input, .params select { padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px;
+                                  background: var(--bg); color: var(--text); font: 13px var(--mono); }
+  .command { font-family: var(--mono); font-size: 12.5px; background: var(--bg); border: 1px solid var(--border);
+             border-radius: 6px; padding: 8px 10px; margin-bottom: 12px; overflow-x: auto; white-space: pre; }
+  .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  button.primary, button.secondary { border-radius: 6px; padding: 7px 14px; font: inherit; cursor: pointer; border: 1px solid var(--accent); }
+  button.primary { background: var(--accent); color: var(--accent-text); }
+  button.primary.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+  button.secondary { background: none; color: var(--accent); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .note { color: var(--muted); font-size: 13px; }
+  .error { color: var(--danger); font-size: 13px; }
+  #console-card { display: flex; flex-direction: column; flex: 1; min-height: 320px; padding: 0; overflow: hidden; }
+  #console-head { padding: 10px 16px; border-bottom: 1px solid var(--border); }
+  #console-title { font-family: var(--mono); font-size: 13px; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .badge { font-size: 11px; padding: 1px 8px; border-radius: 999px; border: 1px solid currentColor; }
+  .badge.running, .badge.stopping { color: var(--accent); } .badge.succeeded { color: var(--ok); }
+  .badge.failed { color: var(--danger); } .badge.stopped { color: var(--warn); }
+  pre#console { margin: 0; flex: 1; overflow: auto; background: var(--console-bg); color: var(--console-text);
+                font: 12.5px/1.5 var(--mono); padding: 12px 16px; white-space: pre-wrap; word-break: break-word; min-height: 240px; }
+  #history { display: flex; flex-direction: column; gap: 2px; }
+  .job { display: flex; gap: 10px; align-items: center; border: 0; background: none; color: inherit; font: inherit;
+         text-align: left; padding: 5px 8px; border-radius: 6px; cursor: pointer; }
+  .job:hover { background: var(--hover); }
+  .job .cmd { font-family: var(--mono); font-size: 12px; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .job time { color: var(--muted); font-size: 12px; }
+  h3 { font-size: 13px; margin: 0 0 8px; }
+  #guide-button { width: 100%; text-align: left; margin-bottom: 8px; }
+  #guide-button.selected { background: var(--selected); }
+  #banner[hidden] { display: none; }
+  #banner { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 14px; border-radius: 8px;
+            border: 1px solid var(--warn); color: var(--text); background: color-mix(in srgb, var(--warn) 10%, var(--panel)); }
+  .guide-intro p { margin: 0 0 8px; max-width: 78ch; }
+  .flows { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; margin-top: 12px; }
+  .flow { border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; scroll-margin-top: 16px; }
+  .flow.highlight { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .flow h3 { font-size: 14px; margin: 0 0 2px; }
+  .flow .when { color: var(--muted); font-size: 12.5px; margin: 0 0 8px; }
+  .flow ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; }
+  .flow li::marker { color: var(--muted); font-size: 12px; }
+  .step { border: 1px solid var(--border); background: var(--bg); color: var(--accent); border-radius: 6px;
+          font: 12.5px var(--mono); padding: 2px 8px; cursor: pointer; }
+  .step:hover { border-color: var(--accent); }
+  button.badge.job-link { background: none; cursor: pointer; font: 11px system-ui, sans-serif; }
+  .step-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  button.step-run { border: 1px solid var(--accent); background: var(--accent); color: var(--accent-text); border-radius: 6px;
+                    font: 12px system-ui, sans-serif; padding: 2px 10px; cursor: pointer; }
+  button.step-run.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+  button.step-run:disabled { opacity: .45; cursor: not-allowed; }
+  .step-status { font-size: 12px; }
+  .step-status .error { font-size: 12px; }
+  .step-note { display: block; color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+  .param-help { font-family: system-ui, sans-serif; font-size: 12px; color: var(--muted); line-height: 1.35; }
+  details.about { margin: 0 0 12px; }
+  details.about summary { cursor: pointer; color: var(--accent); font-size: 13px; }
+  details.about pre { white-space: pre-wrap; font: 12.5px/1.5 var(--mono); color: var(--muted); margin: 8px 0 0;
+                      background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; }
+  .used-in { font-size: 13px; color: var(--muted); margin: 0 0 12px; }
+  .used-in a { color: var(--accent); cursor: pointer; text-decoration: none; }
+  @media (max-width: 760px) {
+    main { grid-template-columns: 1fr; height: auto; }
+    nav { border-right: 0; border-bottom: 1px solid var(--border); max-height: 45vh; }
+    section#work { padding: 16px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>dataflow_testing</h1>
+  <div id="status"><span class="note">checking the stack…</span></div>
+  <div id="links"></div>
+</header>
+<main>
+  <nav>
+    <button class="secondary" id="guide-button">Guide: what to run, in what order</button>
+    <input id="filter" type="search" placeholder="Filter targets" autocomplete="off">
+    <div id="targets"></div>
+  </nav>
+  <section id="work">
+    <div id="banner" hidden></div>
+    <div class="card" id="target-card">
+      <p class="note">Loading…</p>
+    </div>
+    <div class="card" id="console-card">
+      <div class="row" id="console-head">
+        <span id="console-title" class="note">No job yet</span>
+        <span id="console-badge"></span>
+        <button class="secondary" id="stop" hidden>Stop</button>
+        <button class="secondary" id="copy">Copy output</button>
+      </div>
+      <pre id="console"></pre>
+    </div>
+    <div class="card">
+      <h3>Recent jobs</h3>
+      <div id="history"><span class="note">None yet.</span></div>
+    </div>
+  </section>
+</main>
+<datalist id="none"></datalist>
+<script>
+const $ = s => document.querySelector(s);
+const LINKS = { 9761: ['Genomics Status', '/'], 5984: ['CouchDB', '/_utils/'], 8765: ['BioMate', '/'] };
+let targets = [], suggestions = {}, guide = { intro: [], workflows: [] }, selected = null, shownJob = null, stream = null, jobs = [];
+let stackUp = null;
+
+async function api(path, body) {
+  const opts = body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
+  const res = await fetch(path, opts);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || res.statusText);
+  return data;
+}
+
+function el(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === 'class') node.className = v;
+    else if (k.startsWith('on')) node.addEventListener(k.slice(2), v);
+    else if (v !== false && v != null) node.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of children.flat()) if (c != null) node.append(c);
+  return node;
+}
+
+// ---- stack status -------------------------------------------------------
+async function refreshStatus() {
+  let data;
+  try { data = await api('/api/status'); } catch (e) { data = { error: e.message, services: [] }; }
+  const box = $('#status'); box.replaceChildren();
+  if (data.error) box.append(el('span', { class: 'error' }, data.error));
+  else if (!data.services.length) box.append(el('span', { class: 'note' }, 'Stack is not running'));
+  const ports = new Set();
+  for (const s of data.services) {
+    const healthy = s.state === 'running' && s.health !== 'unhealthy' && s.health !== 'starting';
+    // a one-shot container that exited 0 (e.g. slurmdbd-bootstrap) is fine, so stays neutral
+    const cls = s.state === 'running' ? (healthy ? 'ok' : 'warn') : (s.state === 'exited' && s.exit_code ? 'bad' : '');
+    s.ports.forEach(p => ports.add(p));
+    box.append(el('span', { class: 'chip', title: s.status }, el('span', { class: `dot ${cls}` }), s.service));
+  }
+  stackUp = !data.error && data.services.some(s => s.state === 'running');
+  updateBanner();
+  const links = $('#links'); links.replaceChildren();
+  for (const p of [...ports].sort((a, b) => a - b)) {
+    if (LINKS[p]) links.append(el('a', { href: `http://localhost:${p}${LINKS[p][1]}`, target: '_blank', rel: 'noopener' }, LINKS[p][0]));
+  }
+}
+
+// ---- targets ------------------------------------------------------------
+async function loadTargets() {
+  const data = await api('/api/targets');
+  targets = data.targets; suggestions = data.suggestions; guide = data.guide;
+  renderTargets();
+  const fromHash = decodeURIComponent(location.hash.slice(1));
+  const t = targets.find(t => t.name === fromHash);
+  if (t) select(t); else showGuide();
+}
+
+function updateBanner() {
+  const banner = $('#banner');
+  // the stack targets are how you get it running, so no banner there
+  const starting = selected && selected.group === 'Stack';
+  banner.hidden = stackUp !== false || starting;
+  if (banner.hidden) return;
+  const up = targets.find(t => t.name === 'compose-up');
+  banner.replaceChildren(
+    el('span', {}, 'The stack is not running. Most targets need it, so start it first.'),
+    up ? el('button', { class: 'secondary', onclick: () => select(up) }, 'Open compose-up') : null);
+}
+
+// ---- guide --------------------------------------------------------------
+function flowId(i) { return `flow-${i}`; }
+
+function stepButton(step) {
+  const args = Object.entries(step.params || {}).map(([k, v]) => ` ${k}=${v}`).join('');
+  return el('button', { class: 'step', title: 'Open this target to see or change its values', onclick: () => openStep(step) }, step.target + args);
+}
+
+// The make arguments a step runs with, as the server builds them
+function stepArgs(step) {
+  const t = targets.find(t => t.name === step.target);
+  const args = Object.entries(step.params || {}).map(([k, v]) => `${k}=${v}`);
+  if (t?.confirm_param) args.push('CONFIRM=1');
+  return args;
+}
+
+// The latest job that ran exactly this step's command
+function lastRun(step) {
+  const want = stepArgs(step).sort().join(' ');
+  return jobs.find(j => j.target === step.target && [...j.args].sort().join(' ') === want);
+}
+
+function busyJob() { return jobs.find(j => j.state === 'running' || j.state === 'stopping'); }
+
+async function runStep(step, statusEl) {
+  const t = targets.find(t => t.name === step.target);
+  if (!t) return;
+  if (t.destructive && !confirm(`Run make ${[t.name, ...stepArgs(step)].join(' ')}?\n\n${t.description}`)) return;
+  try {
+    const job = await api('/api/jobs', { target: t.name, params: step.params || {} });
+    await refreshJobs();
+    show(job);
+    $('#console-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } catch (e) {
+    statusEl.replaceChildren(el('span', { class: 'error' }, e.message));
+  }
+}
+
+// Refresh the guide's Run buttons and last-run badges in place
+function updateGuideSteps() {
+  const busy = busyJob();
+  document.querySelectorAll('.step-row').forEach(row => {
+    const step = row._step;
+    row.querySelector('.step-run').disabled = !!busy;
+    const status = row.querySelector('.step-status');
+    if (status.querySelector('.error') && !busy) return;  // keep an error until the next run
+    const job = lastRun(step);
+    if (!job) { status.replaceChildren(); return; }
+    const when = new Date(job.started * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    status.replaceChildren(el('button', { class: `badge ${job.state} job-link`, title: 'Show this run\'s output', onclick: () => {
+      show(job); $('#console-card').scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, `${job.state} ${when}`));
+  });
+}
+
+function stepRow(step) {
+  const t = targets.find(t => t.name === step.target);
+  const status = el('span', { class: 'step-status' });
+  const row = el('div', { class: 'step-row' },
+    el('button', { class: 'step-run' + (t?.destructive ? ' danger' : ''), title: `Run make ${[step.target, ...stepArgs(step)].join(' ')}`,
+      onclick: () => runStep(step, status) }, 'Run'),
+    stepButton(step), status);
+  row._step = step;
+  return row;
+}
+
+function showGuide(highlight) {
+  selected = null;
+  history.replaceState(null, '', location.pathname);
+  renderTargets(); updateBanner();
+  const card = $('#target-card'); card.replaceChildren();
+  card.append(el('h2', { id: 'target-name', class: 'plain' }, 'What to run, in what order'),
+    el('div', { class: 'guide-intro' }, guide.intro.map(p => el('p', {}, p)),
+      el('p', { class: 'note' }, "Run starts a step with the values shown; clicking the step's name opens it so you can change them first. Steps that reset or stop something ask before running. After a run, its result shows next to the step; click it to see the output again.")),
+    el('div', { class: 'flows' }, guide.workflows.map((flow, i) => el('div', { class: 'flow' + (highlight === i ? ' highlight' : ''), id: flowId(i) },
+      el('h3', {}, flow.title),
+      el('p', { class: 'when' }, flow.when),
+      el('ol', {}, flow.steps.map(step => el('li', {}, stepRow(step), el('span', { class: 'step-note' }, step.note))))))));
+  updateGuideSteps();
+  if (highlight != null) document.getElementById(flowId(highlight))?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function openStep(step) {
+  const t = targets.find(t => t.name === step.target);
+  if (!t) return;
+  select(t);
+  for (const [k, v] of Object.entries(step.params || {})) {
+    const input = document.querySelector(`#target-card [name="${k}"]`);
+    if (input) input.value = v;
+  }
+  updateCommand();
+}
+
+function renderTargets() {
+  $('#guide-button').classList.toggle('selected', !selected);
+  const q = $('#filter').value.trim().toLowerCase();
+  const box = $('#targets'); box.replaceChildren();
+  let group = null;
+  for (const t of targets) {
+    if (q && !(t.name + ' ' + t.description).toLowerCase().includes(q)) continue;
+    if (t.group !== group) { group = t.group; box.append(el('h2', {}, group)); }
+    box.append(el('button', { class: 'target' + (selected?.name === t.name ? ' selected' : ''), title: t.description, onclick: () => select(t) },
+      el('span', { class: 'name' }, t.name, t.destructive ? el('span', { class: 'danger-mark', title: 'asks before running' }, '●') : null),
+      el('span', { class: 'desc' }, t.description)));
+  }
+  if (!box.children.length) box.append(el('p', { class: 'note' }, 'No target matches.'));
+}
+
+function select(t) {
+  selected = t;
+  history.replaceState(null, '', '#' + encodeURIComponent(t.name));
+  renderTargets();
+  const card = $('#target-card'); card.replaceChildren();
+  const fields = el('div', { class: 'params' });
+  for (const p of t.params) {
+    let input;
+    if (p.choices) {
+      input = el('select', { name: p.name }, p.choices.map(c => el('option', { value: c, selected: c === p.default }, c)));
+    } else {
+      const listId = `list-${p.name}`;
+      input = el('input', { name: p.name, value: p.default, placeholder: p.default ? '' : '(empty)', list: suggestions[p.name] ? listId : false, autocomplete: 'off', spellcheck: 'false' });
+      if (suggestions[p.name]) fields.append(el('datalist', { id: listId }, suggestions[p.name].map(v => el('option', { value: v }))));
+    }
+    input.addEventListener('input', updateCommand);
+    fields.append(el('label', {}, p.name, input, p.help ? el('span', { class: 'param-help' }, p.help) : null));
+  }
+  const usedIn = [];
+  guide.workflows.forEach((flow, i) => flow.steps.forEach((step, n) => {
+    if (step.target === t.name) usedIn.push(el('a', { onclick: () => showGuide(i) }, `${flow.title} (step ${n + 1} of ${flow.steps.length})`));
+  }));
+  const runBtn = el('button', { class: 'primary' + (t.destructive ? ' danger' : ''), id: 'run', onclick: run }, 'Run');
+  card.append(
+    el('h2', { id: 'target-name' }, t.name),
+    el('p', { id: 'target-desc' }, t.description),
+    usedIn.length ? el('p', { class: 'used-in' }, 'Part of: ', usedIn.flatMap((a, i) => i ? [', ', a] : [a])) : null,
+    t.help ? el('details', { class: 'about' }, el('summary', {}, 'More about this target'), el('pre', {}, t.help)) : null,
+    t.params.length ? fields : null,
+    el('div', { class: 'command', id: 'command' }),
+    el('div', { class: 'row' }, runBtn, el('span', { id: 'run-note', class: 'note' }),
+      t.destructive ? el('span', { class: 'note' }, t.confirm_param ? 'Asks before running and passes CONFIRM=1.' : 'Asks before running.') : null),
+  );
+  updateCommand(); updateRunButton(); updateBanner();
+}
+
+// Only values that differ from the Makefile default are passed, so the
+// command shows what was changed; an emptied FLOWCELL_ID= still counts
+function params() {
+  const out = {};
+  document.querySelectorAll('#target-card [name]').forEach(i => {
+    const p = selected?.params.find(p => p.name === i.name);
+    if (p && i.value !== p.default) out[i.name] = i.value;
+  });
+  return out;
+}
+
+function updateCommand() {
+  if (!selected) return;
+  const args = Object.entries(params()).map(([k, v]) => `${k}=${/[\s]/.test(v) || v === '' ? `"${v}"` : v}`);
+  if (selected.confirm_param) args.push('CONFIRM=1');
+  $('#command').textContent = ['make', selected.name, ...args].join(' ');
+}
+
+function updateRunButton() {
+  updateGuideSteps();
+  const btn = $('#run'); if (!btn) return;
+  const busy = jobs.find(j => j.state === 'running' || j.state === 'stopping');
+  btn.disabled = !!busy;
+  $('#run-note').textContent = busy ? `Waiting for make ${busy.target} to finish.` : '';
+}
+
+async function run() {
+  if (!selected) return;
+  if (selected.destructive && !confirm(`Run make ${selected.name}?\n\n${selected.description}`)) return;
+  try {
+    const job = await api('/api/jobs', { target: selected.name, params: params() });
+    await refreshJobs();
+    show(job);
+  } catch (e) {
+    $('#run-note').textContent = '';
+    $('#run-note').append(el('span', { class: 'error' }, e.message));
+  }
+}
+
+// ---- jobs ---------------------------------------------------------------
+function cmdline(job) { return ['make', job.target, ...job.args].join(' '); }
+
+function show(job) {
+  if (stream) stream.close();
+  shownJob = job;
+  const out = $('#console'); out.textContent = '';
+  $('#console-title').textContent = cmdline(job);
+  $('#console-title').classList.remove('note');
+  setBadge(job);
+  stream = new EventSource(`/api/jobs/${job.id}/stream`);
+  stream.onmessage = e => {
+    const stick = out.scrollTop + out.clientHeight >= out.scrollHeight - 8;
+    out.textContent += JSON.parse(e.data) + '\n';
+    if (stick) out.scrollTop = out.scrollHeight;
+  };
+  stream.addEventListener('end', e => {
+    stream.close(); stream = null;
+    const done = JSON.parse(e.data);
+    if (shownJob?.id === done.id) { shownJob = done; setBadge(done); }
+    refreshJobs();
+  });
+  stream.onerror = () => { if (stream) { stream.close(); stream = null; } };
+}
+
+function setBadge(job) {
+  const label = job.state + (job.exit_code != null && job.state !== 'succeeded' ? ` (exit ${job.exit_code})` : '');
+  $('#console-badge').replaceChildren(el('span', { class: `badge ${job.state}` }, label));
+  $('#stop').hidden = job.state !== 'running';
+}
+
+async function refreshJobs() {
+  try { jobs = (await api('/api/jobs')).jobs; } catch { return; }
+  const box = $('#history'); box.replaceChildren();
+  if (!jobs.length) box.append(el('span', { class: 'note' }, 'None yet.'));
+  for (const j of jobs) {
+    const when = new Date(j.started * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    const took = j.ended ? ` · ${Math.round(j.ended - j.started)} s` : '';
+    box.append(el('button', { class: 'job', onclick: () => show(j) },
+      el('span', { class: `badge ${j.state}` }, j.state), el('span', { class: 'cmd' }, cmdline(j)), el('time', {}, when + took)));
+  }
+  const current = shownJob && jobs.find(j => j.id === shownJob.id);
+  if (current && current.state !== shownJob.state) { shownJob = current; setBadge(current); }
+  updateRunButton();
+  return jobs;
+}
+
+$('#stop').addEventListener('click', async () => {
+  if (shownJob) { try { await api(`/api/jobs/${shownJob.id}/stop`, {}); } catch {} refreshJobs(); }
+});
+$('#copy').addEventListener('click', () => navigator.clipboard?.writeText($('#console').textContent));
+$('#filter').addEventListener('input', renderTargets);
+$('#guide-button').addEventListener('click', () => showGuide());
+
+(async () => {
+  await Promise.all([loadTargets(), refreshStatus()]);
+  const list = await refreshJobs();
+  const running = list?.find(j => j.state === 'running');
+  if (running) show(running);
+  setInterval(refreshStatus, 5000);
+  setInterval(refreshJobs, 3000);
+})();
+</script>
+</body>
+</html>

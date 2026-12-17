@@ -17,6 +17,7 @@ platforms = ["linux-64", "osx-arm64", "osx-64"]
 dataflow_testing = { path = ".", editable = true }
 
 [tool.pixi.tasks]
+ui = "python3 ui/server.py"
 
 [tool.pixi.dependencies]
 dnaio = ">=1.2.4,<2"
