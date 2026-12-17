@@ -14,8 +14,6 @@
         }
     },
     "report_transfer": {
-        "server": "ngi-internal.scilifelab.se",
-        "user": "ngi.web",
         "destination": "/var/local/yggdrasil"
     },
     "internal_storage": {
