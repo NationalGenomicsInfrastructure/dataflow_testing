@@ -1,0 +1,89 @@
+{
+  "intro": [
+    "The stack is a small copy of the production dataflow: StatusDB (CouchDB), the Yggdrasil daemon with the demux realm, Genomics Status and a one-node SLURM cluster.",
+    "Yggdrasil watches CouchDB. A flowcell's demultiplexing starts when its flowcell_status document gets the transferred_to_hpc event; after that, any new revision of its flowcell_status or demux_sample_info document starts it again.",
+    "Start the stack first; most other targets need it running. Run one demux at a time: two demux plans fail on a shared Nextflow lock."
+  ],
+  "workflows": [
+    {
+      "title": "Start the stack",
+      "when": "The first time, or after compose-down or compose-reset.",
+      "steps": [
+        {"target": "compose-up", "note": "Builds the images and starts StatusDB, Yggdrasil and Genomics Status, then loads the test flowcells' demux_sample_info documents. Takes several minutes the first time."},
+        {"target": "compose-ps", "note": "Every service should be healthy. The one-shot slurmdbd-bootstrap shows as exited, which is expected."},
+        {"target": "compose-logs", "note": "Follow the daemon until the happy_path test plan reports completed, then press Stop."}
+      ]
+    },
+    {
+      "title": "Demultiplex a test flowcell",
+      "when": "The four seeded flowcells (A12GGASZR5, B98QWERTY6, C36MNBVCX7, D74LKJHGF8) don't start on their own.",
+      "steps": [
+        {"target": "compose-sync-flowcell", "params": {"FLOWCELL_ID": "A12GGASZR5"}, "note": "Adds the transferred_to_hpc event, which starts the demux plan for this flowcell. Pick one flowcell at a time."},
+        {"target": "compose-logs", "note": "Follow the plan until it completes, then press Stop. The first run also fetches the pipeline and its images (about 3 GB)."},
+        {"target": "compose-check-demux", "params": {"FLOWCELL_ID": "A12GGASZR5"}, "note": "Compares the FASTQs with the expected ones. Use the same flowcell as above; leave FLOWCELL_ID empty to check all four."}
+      ]
+    },
+    {
+      "title": "Run the demux again",
+      "when": "After changing code or samplesheets. An edit in the Genomics Status demux editor makes a new revision, which starts the flowcell's demux by itself once it has transferred_to_hpc.",
+      "steps": [
+        {"target": "compose-trigger-rerun", "note": "Re-runs every plan in yggdrasil_plans, the test scenarios included."},
+        {"target": "compose-logs", "note": "Follow the plans, then press Stop."},
+        {"target": "compose-check-demux", "note": "Check the results."}
+      ]
+    },
+    {
+      "title": "Switch where demux_sample_info comes from",
+      "when": "lims (default) uploads the LIMS files through the Genomics Status API, which calculates the samplesheets; seed loads the finished documents straight into CouchDB.",
+      "steps": [
+        {"target": "compose-reset-statusdb", "params": {"DEMUX_SOURCE": "seed"}, "note": "Deletes all databases, reseeds them and loads demux_sample_info from the chosen source. Yggdrasil is paused meanwhile."},
+        {"target": "compose-load-demux", "params": {"FORCE": "1"}, "note": "Or reload only some flowcells, without a reset: list them in DEMUX_FLOWCELLS; FORCE=1 replaces their existing documents."}
+      ]
+    },
+    {
+      "title": "Run the demux on the SLURM node",
+      "when": "To test the production shape, where each lane's Nextflow run is an sbatch job.",
+      "steps": [
+        {"target": "compose-demux-slurm", "note": "Recreates Yggdrasil with DMX_EXECUTOR=slurm."},
+        {"target": "compose-sync-flowcell", "params": {"FLOWCELL_ID": "B98QWERTY6"}, "note": "Arms one flowcell."},
+        {"target": "compose-logs", "note": "Follow the plan, then press Stop."},
+        {"target": "compose-demux-local", "note": "Back to local execution, the default."}
+      ]
+    },
+    {
+      "title": "Add more flowcells",
+      "when": "To test with more or bigger flowcells. Injected flowcells get transferred_to_hpc, so their demux starts right away.",
+      "steps": [
+        {"target": "compose-inject", "note": "COUNT and LANES make random flowcells from the seeded ones; DIR builds them from a real run folder's SampleSheet.csv."},
+        {"target": "compose-logs", "note": "Follow the plans, then press Stop."}
+      ]
+    },
+    {
+      "title": "Test Yggdrasil without a demux",
+      "when": "Quick checks of the daemon and the SLURM job manager.",
+      "steps": [
+        {"target": "compose-scenario", "note": "Injects a happy_path test scenario."},
+        {"target": "compose-scenario-slurm", "note": "Injects a scenario whose plan submits a SLURM batch job."},
+        {"target": "compose-logs", "note": "Follow the plans, then press Stop."}
+      ]
+    },
+    {
+      "title": "After changing code in a submodule",
+      "when": "The images copy the submodules' code when they are built.",
+      "steps": [
+        {"target": "compose-up", "note": "Rebuilds the images and recreates the containers whose image changed. If StatusDB was recreated and Genomics Status answers 401, restart it: docker restart dataflow-testing-genomics-status-1."},
+        {"target": "compose-reset-statusdb", "note": "For StatusDB view changes: views only load when the databases are seeded, so this deletes and reseeds them with the new views."},
+        {"target": "compose-rebuild", "note": "If a change still doesn't show up: rebuilds everything without the build cache."}
+      ]
+    },
+    {
+      "title": "Start over",
+      "when": "From lightest to heaviest.",
+      "steps": [
+        {"target": "compose-reset-work", "note": "Clears /work (demux output, staged test data) and restages the test data. Databases are kept."},
+        {"target": "compose-reset-statusdb", "note": "Deletes and reseeds all databases. /work is kept."},
+        {"target": "compose-reset", "note": "Removes the containers and all volumes. Start again with compose-up."}
+      ]
+    }
+  ]
+}

@@ -427,6 +427,40 @@ once cloned, later `make init` runs leave its commit unchanged.
 After updating submodules, `make compose-up` rebuilds the images from the new
 code, including the genomics-status base (conda env) image.
 
+## Control panel
+
+`ui/server.py` serves a local page for the documented make targets: pick a
+target, fill in its parameters, run it, and follow the output live, next to
+the stack's container status and links to Genomics Status and CouchDB.
+
+```bash
+pixi run ui              # or: python3 ui/server.py
+# open http://127.0.0.1:8770
+```
+
+It opens on a guide with the usual workflows in order (start the stack,
+demultiplex a test flowcell, run it again, switch the demux_sample_info
+source, run on SLURM, add flowcells, start over, after code changes); each
+step opens its target with the values filled in. The workflows live in
+`ui/workflows.json`.
+
+The page reads the targets from the Makefile each time it loads, so a new
+target appears as soon as it has a `## description`. Its parameters are the
+`VAR ?= default` variables its recipe uses, variables its comment documents
+(`FORCE=1 ...`), any `NAME=` in the description, and those of a target it
+runs with `$(MAKE)`; `VAR (a|b)` in a description gives a drop-down. The
+comment above a target is shown as its help. Only values changed from the
+default are passed. Targets that reset, rebuild or stop the stack ask
+before running, and `CONFIRM=1` is passed for you where a target needs it.
+
+It runs one target at a time (two demux plans fail on a shared Nextflow
+lock), keeps the last 20 jobs' output, and can stop a running target such as
+`compose-logs`. The server uses only the Python standard library, listens on
+127.0.0.1 only, runs only listed targets, and accepts only plain characters
+in parameter values, since anyone who can reach it can control Docker on
+this machine. `python3 ui/server.py --self-test` checks the Makefile parsing and that
+every workflow step names an existing target and valid parameters.
+
 ## Makefile reference (compose)
 
 | Target | Purpose |
